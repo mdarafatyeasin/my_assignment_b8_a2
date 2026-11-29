@@ -1,6 +1,5 @@
 import type { Request, Response } from "express";
 import { authService } from "./auth.service";
-import globalErrorHandler from "../../middleware/error.middleware";
 
 const signUpController = async (req: Request, res: Response) => {
   try {
@@ -14,11 +13,29 @@ const signUpController = async (req: Request, res: Response) => {
   } catch (error: any) {
     res.status(500).json({
       success: false,
-      message: error.message
+      message: error.message,
+    });
+  }
+};
+
+const logIn = async (req: Request, res: Response) => {
+  try {
+    const userData = req.body;
+    const result = await authService.logInService(userData);
+    res.status(200).json({
+      success: true,
+      message: "Login successful",
+      data: result,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
     });
   }
 };
 
 export const authController = {
   signUpController,
+  logIn,
 };

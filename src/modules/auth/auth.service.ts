@@ -1,5 +1,7 @@
 import { pool } from "../../config/db";
 import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import config from "../../config/env";
 
 const signUpService = async (payload: any) => {
   const { name, email, password, role } = payload;
@@ -26,6 +28,43 @@ const signUpService = async (payload: any) => {
   return result.rows[0];
 };
 
+const logInService = async (payload: any) => {
+  const { email: userEmail, password } = payload;
+  const user = await pool.query(
+    `SELECT *
+   FROM users
+   WHERE LOWER(email) = LOWER($1)
+   LIMIT 1`,
+    [userEmail.trim()],
+  );
+  // console.log(user.rowCount);
+  if (user.rowCount === 0) {
+    throw new Error("User not found!!!");
+  }
+
+  const matchPass = await bcrypt.compare(password, user.rows[0].password);
+  if (!matchPass) {
+    throw new Error("Wrong password!!!");
+  }
+  const { name, email, role } = user.rows[0];
+  const payloadData = {
+    name: name,
+    email: email,
+    role: role,
+  };
+
+  const token = jwt.sign(payloadData, config.jwt_secret as string, {
+    expiresIn: "1h",
+  });
+
+  delete user.rows[0].password;
+  delete user.rows[0].created_at;
+  delete user.rows[0].updated_at;
+
+  return { token, user: user.rows[0] };
+};
+
 export const authService = {
   signUpService,
+  logInService,
 };
