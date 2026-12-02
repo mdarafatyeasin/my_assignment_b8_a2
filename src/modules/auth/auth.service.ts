@@ -46,8 +46,9 @@ const logInService = async (payload: any) => {
   if (!matchPass) {
     throw new Error("Wrong password!!!");
   }
-  const { name, email, role } = user.rows[0];
+  const { id, name, email, role } = user.rows[0];
   const payloadData = {
+    id: id,
     name: name,
     email: email,
     role: role,
