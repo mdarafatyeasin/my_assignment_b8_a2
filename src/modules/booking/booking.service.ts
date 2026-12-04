@@ -72,7 +72,59 @@ const getMyBookings = async (userId: string) => {
   return myBookings.rows;
 };
 
+
+const updateBookingStatus = async (
+  bookingId: string,
+  userId: string,
+  newStatus: string,
+) => {
+    const booking = await pool.query(
+    `
+    SELECT * FROM bookings WHERE id = $1 AND attendee_id = $2;
+    `,
+    [bookingId, userId],
+  );
+
+    if (booking.rowCount === 0) {
+      throw new Error("Booking not found or you are not authorized to update it.");
+    }
+
+    if(booking.rows[0].status === "cancelled") {
+      throw new Error("Cannot update a cancelled booking.");
+    }
+
+    if(booking.rows[0].date < new Date()) {
+      throw new Error("Cannot update a booking for an event that has already occurred.");
+    }
+
+  const result = await pool.query(
+    `
+    UPDATE bookings
+    SET status = $1
+    WHERE id = $2 AND attendee_id = $3
+    RETURNING *;
+    `,
+    [newStatus, bookingId, userId],
+  );
+  
+
+  if(result.rowCount !== 0) {
+    const updateEventSeats = await pool.query(
+      `
+      UPDATE events
+      SET available_seats = available_seats + $1
+      WHERE id = $2
+      RETURNING id, available_seats;
+      `,
+      [booking.rows[0].tickets_booked, booking.rows[0].event_id],
+    );
+  }
+
+  return result.rows[0];
+}
+
 export const bookingService = {
   createBooking,
   getMyBookings,
+  updateBookingStatus
 };

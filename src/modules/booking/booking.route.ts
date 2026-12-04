@@ -10,5 +10,6 @@ router.put(
   bookingController.createBookingController,
 );
 router.get("/", auth("attendee", "organizer"), bookingController.getMyBookings);
+router.put("/:id", auth("attendee", "organizer"), bookingController.updateBookingStatus);
 
 export const bookingRoute = router;
