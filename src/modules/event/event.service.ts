@@ -70,8 +70,85 @@ const getEventByIdService = async (eventId: string) => {
   return result.rows[0] || null;
 };
 
+// get single event
+const updateEventByIdService = async (
+  eventId: string,
+  userId: string,
+  payload: any,
+) => {
+  const {
+    title,
+    description,
+    category,
+    date,
+    location,
+    total_seats,
+    available_seats,
+    price,
+  } = payload;
+  const event = await pool.query(
+    `
+        SELECT *
+            FROM events
+        WHERE id = $1 AND organizer_id = $2;
+        `,
+    [eventId, userId],
+  );
+  console.log(event.rows[0]);
+  if (!event.rows[0].id || !event.rows[0].id) {
+    throw new Error("Event id or author id is not match");
+  }
+  console.log(event.rows[0].available_seats);
+  //   const availableSeats = total_seats - book seats count
+
+  const result = await pool.query(
+    `
+        UPDATE events
+SET
+    title = COALESCE($1, title),
+    description = COALESCE($2, description),
+    category = COALESCE($3, category),
+    date = COALESCE($4, date),
+    location = COALESCE($5, location),
+    total_seats = COALESCE($6, total_seats),
+    available_seats = COALESCE($7, available_seats),
+    price = COALESCE($8, price)
+WHERE id = $9 AND organizer_id = $10
+RETURNING *;
+    `,
+    [
+      title,
+      description,
+      category,
+      date,
+      location,
+      total_seats,
+      available_seats,
+      price,
+      eventId,
+      userId,
+    ],
+  );
+
+  return result.rows[0] || null;
+};
+
+const deleteEventService = async (eventId: string, organizerId: string) => {
+  const result = pool.query(
+    `
+        DELETE FROM events
+        WHERE id = $1 AND organizer_id = $2
+        RETURNING *;
+    `,
+    [eventId, organizerId],
+  );
+  return result;
+};
+
 export const eventServices = {
   createEventService,
   getAllEventService,
   getEventByIdService,
+  updateEventByIdService,
+  deleteEventService
 };
