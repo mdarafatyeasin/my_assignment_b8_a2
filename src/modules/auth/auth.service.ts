@@ -2,8 +2,9 @@ import { pool } from "../../config/db";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import config from "../../config/env";
+import type { IAuth } from "./auth.interface";
 
-const signUpService = async (payload: any) => {
+const signUpService = async (payload: IAuth) => {
   const { name, email, password, role } = payload;
 
   const existingUser = await pool.query(
