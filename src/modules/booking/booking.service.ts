@@ -1,5 +1,6 @@
 import { pool } from "../../config/db";
 
+// create booking
 const createBooking = async (
   userId: string,
   eventId: string,
@@ -33,7 +34,7 @@ const createBooking = async (
     [ticketsBooked, eventId],
   );
 
-  console.log(seatUpdateRes);
+//   console.log(seatUpdateRes);
 
   const result = await pool.query(
     `
@@ -47,6 +48,7 @@ const createBooking = async (
   return result.rows[0];
 };
 
+// get my bookings
 const getMyBookings = async (userId: string) => {
   const myBookings = await pool.query(
     `
@@ -72,7 +74,7 @@ const getMyBookings = async (userId: string) => {
   return myBookings.rows;
 };
 
-
+// update booking status
 const updateBookingStatus = async (
   bookingId: string,
   userId: string,
