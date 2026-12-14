@@ -18,6 +18,13 @@ app.get("/", (req, res) => {
   res.send("Hello World!");
 });
 
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
+  });
+});
+
 app.use(globalErrorHandler);
 
 export default app;

@@ -7,11 +7,10 @@ const globalErrorHandler = (
   next: NextFunction,
 ) => {
   console.log(err.stack);
-  res.status(500).json({
+  return res.status(500).json({
     success: false,
-    massage: err?.massage || "Internal server error",
+    message: err?.message || "Internal server error",
   });
-  next();
 };
 
 export default globalErrorHandler;

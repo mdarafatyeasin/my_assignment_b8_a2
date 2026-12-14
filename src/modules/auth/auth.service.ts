@@ -29,6 +29,7 @@ const signUpService = async (payload: IAuth) => {
   return result.rows[0];
 };
 
+// login service
 const logInService = async (payload: any) => {
   const { email: userEmail, password } = payload;
   const user = await pool.query(
@@ -39,13 +40,13 @@ const logInService = async (payload: any) => {
     [userEmail.trim()],
   );
   // console.log(user.rowCount);
-  if (user.rowCount === 0) {
-    throw new Error("User not found!!!");
-  }
+  // if (user.rowCount === 0) {
+  //   throw new Error("User not found!!!");
+  // }
 
   const matchPass = await bcrypt.compare(password, user.rows[0].password);
-  if (!matchPass) {
-    throw new Error("Wrong password!!!");
+  if (user.rowCount === 0 || !matchPass) {
+    throw new Error("invalid email or password");
   }
   const { id, name, email, role } = user.rows[0];
   const payloadData = {

@@ -11,9 +11,12 @@ const auth = (...allRole: UserRole[]) => {
     try {
       // console.log(allRole);
       // console.log(`This is form auth middleware:------> ${req.headers.authorization}`);
-      const token = req.headers.authorization as string;
+      const authorization = req.headers.authorization;
+      const token = authorization?.startsWith("Bearer ")
+        ? authorization.slice(7)
+        : authorization;
       if (!token) {
-        res.status(401).json({
+        return res.status(401).json({
           success: false,
           message: "Unauthorized access!!!",
         });
@@ -27,6 +30,13 @@ const auth = (...allRole: UserRole[]) => {
       // 2. set the data in the body
 
       // 1
+      if (!decoded.email) {
+        return res.status(401).json({
+          success: false,
+          message: "Invalid token!!!",
+        });
+      }
+
       const user = await pool.query(
         `
         SELECT id, name, email, role, created_at, updated_at
@@ -37,15 +47,15 @@ const auth = (...allRole: UserRole[]) => {
         [decoded.email],
       );
 
-      if (!user) {
-        res.status(500).json({
+      if (!user.rows[0]) {
+        return res.status(401).json({
           success: false,
           message: "user not found",
         });
       }
 
       if (!allRole.includes(user.rows[0].role)) {
-        res.status(500).json({
+        return res.status(403).json({
           success: false,
           message: "Unauthorized user!!!",
         });
@@ -57,6 +67,13 @@ const auth = (...allRole: UserRole[]) => {
 
       next();
     } catch (error) {
+      if (error instanceof jwt.JsonWebTokenError) {
+        return res.status(401).json({
+          success: false,
+          message: "Invalid or expired token",
+        });
+      }
+
       next(error);
     }
   };

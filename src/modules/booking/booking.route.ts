@@ -4,12 +4,11 @@ import auth from "../../middleware/auth.middleware";
 
 const router = Router();
 
-router.put(
-  "/",
-  auth("attendee", "organizer"),
-  bookingController.createBookingController,
-);
-router.get("/", auth("attendee", "organizer"), bookingController.getMyBookings);
-router.put("/:id", auth("attendee", "organizer"), bookingController.updateBookingStatus);
+router.use(auth("attendee", "organizer"));
+
+router.post("/", bookingController.createBookingController);
+router.put("/", bookingController.createBookingController);
+router.get("/", bookingController.getMyBookings);
+router.put("/:id", bookingController.updateBookingStatus);
 
 export const bookingRoute = router;
