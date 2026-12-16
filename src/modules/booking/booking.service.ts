@@ -1,51 +1,77 @@
 import { pool } from "../../config/db";
 
+const statusError = (statusCode: number, message: string) =>
+  Object.assign(new Error(message), { statusCode });
+
+const isUuid = (value: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+
 // create booking
 const createBooking = async (
   userId: string,
   eventId: string,
   ticketsBooked: number,
-  status?: string,
 ) => {
-  const event = await pool.query(
-    `
-        SELECT * FROM events WHERE id = $1;
-        `,
-    [eventId],
-  );
-  //   console.log(event.rows[0]);
-  const eventData = await event.rows[0];
-  if (!eventData) {
-    throw new Error("Event not exist!!!");
+  if (!isUuid(eventId)) {
+    throw statusError(400, "Invalid event ID");
   }
 
-  if (eventData.available_seats < ticketsBooked) {
-    throw new Error("Insufficient seats");
-  }
-  const totalPrice: number = (await event.rows[0].price) * ticketsBooked;
+  const client = await pool.connect();
+  let transactionStarted = false;
+  try {
+    await client.query("BEGIN");
+    transactionStarted = true;
 
-  const seatUpdateRes = await pool.query(
-    `
-      UPDATE events
-      SET available_seats = available_seats - $1
-      WHERE id = $2 AND available_seats >= $1
-      RETURNING id, available_seats;
+    const eventResult = await client.query(
+      "SELECT * FROM events WHERE id = $1 FOR UPDATE;",
+      [eventId],
+    );
+    const event = eventResult.rows[0];
+    if (!event) {
+      throw statusError(404, "Event not found");
+    }
+    if (event.organizer_id === userId) {
+      throw statusError(403, "Organizers cannot book their own event");
+    }
+    if (new Date(event.date).getTime() <= Date.now()) {
+      throw statusError(400, "Cannot book an event that has already occurred");
+    }
+    if (ticketsBooked > event.available_seats) {
+      throw statusError(400, "Insufficient seats");
+    }
+
+    await client.query(
+      `
+        UPDATE events
+        SET available_seats = available_seats - $1
+        WHERE id = $2;
       `,
-    [ticketsBooked, eventId],
-  );
+      [ticketsBooked, eventId],
+    );
 
-//   console.log(seatUpdateRes);
-
-  const result = await pool.query(
-    `
+    const totalPrice = Number(event.price) * ticketsBooked;
+    const result = await client.query(
+      `
         INSERT INTO bookings (event_id, attendee_id, tickets_booked, total_price, status)
-        VALUES ($1, $2, $3, $4, COALESCE($5, 'confirmed'))
+        VALUES ($1, $2, $3, $4, 'confirmed')
         RETURNING *;
+      `,
+      [eventId, userId, ticketsBooked, totalPrice],
+    );
 
-        `,
-    [eventId, userId, ticketsBooked, totalPrice, status],
-  );
-  return result.rows[0];
+    await client.query("COMMIT");
+    transactionStarted = false;
+    return result.rows[0];
+  } catch (error) {
+    if (transactionStarted) {
+      await client.query("ROLLBACK");
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
 };
 
 // get my bookings
@@ -80,53 +106,73 @@ const updateBookingStatus = async (
   userId: string,
   newStatus: string,
 ) => {
-    const booking = await pool.query(
-    `
-    SELECT * FROM bookings WHERE id = $1 AND attendee_id = $2;
-    `,
-    [bookingId, userId],
-  );
-
-    if (booking.rowCount === 0) {
-      throw new Error("Booking not found or you are not authorized to update it.");
-    }
-
-    if(booking.rows[0].status === "cancelled") {
-      throw new Error("Cannot update a cancelled booking.");
-    }
-
-    if(booking.rows[0].date < new Date()) {
-      throw new Error("Cannot update a booking for an event that has already occurred.");
-    }
-
-  const result = await pool.query(
-    `
-    UPDATE bookings
-    SET status = $1
-    WHERE id = $2 AND attendee_id = $3
-    RETURNING *;
-    `,
-    [newStatus, bookingId, userId],
-  );
-  
-
-  if(result.rowCount !== 0) {
-    const updateEventSeats = await pool.query(
-      `
-      UPDATE events
-      SET available_seats = available_seats + $1
-      WHERE id = $2
-      RETURNING id, available_seats;
-      `,
-      [booking.rows[0].tickets_booked, booking.rows[0].event_id],
-    );
+  if (!isUuid(bookingId)) {
+    throw statusError(400, "Invalid booking ID");
+  }
+  if (newStatus !== "confirmed" && newStatus !== "cancelled") {
+    throw statusError(400, "Status must be confirmed or cancelled");
   }
 
-  return result.rows[0];
-}
+  const client = await pool.connect();
+  let transactionStarted = false;
+  try {
+    await client.query("BEGIN");
+    transactionStarted = true;
+
+    const bookingResult = await client.query(
+      "SELECT * FROM bookings WHERE id = $1 FOR UPDATE;",
+      [bookingId],
+    );
+    const booking = bookingResult.rows[0];
+    if (!booking) {
+      throw statusError(404, "Booking not found");
+    }
+    if (booking.attendee_id !== userId) {
+      throw statusError(403, "You are not authorized to update this booking");
+    }
+    if (booking.status === "cancelled") {
+      throw statusError(400, "Booking has already been cancelled");
+    }
+
+    if (newStatus === "confirmed") {
+      await client.query("COMMIT");
+      transactionStarted = false;
+      return booking;
+    }
+
+    const result = await client.query(
+      `
+        UPDATE bookings
+        SET status = 'cancelled'
+        WHERE id = $1
+        RETURNING *;
+      `,
+      [bookingId],
+    );
+    await client.query(
+      `
+        UPDATE events
+        SET available_seats = available_seats + $1
+        WHERE id = $2;
+      `,
+      [booking.tickets_booked, booking.event_id],
+    );
+
+    await client.query("COMMIT");
+    transactionStarted = false;
+    return result.rows[0];
+  } catch (error) {
+    if (transactionStarted) {
+      await client.query("ROLLBACK");
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+};
 
 export const bookingService = {
   createBooking,
   getMyBookings,
-  updateBookingStatus
+  updateBookingStatus,
 };

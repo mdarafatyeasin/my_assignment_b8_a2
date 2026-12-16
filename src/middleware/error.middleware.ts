@@ -7,7 +7,14 @@ const globalErrorHandler = (
   next: NextFunction,
 ) => {
   console.log(err.stack);
-  return res.status(500).json({
+  const statusCode =
+    Number.isInteger(err?.statusCode) &&
+    err.statusCode >= 400 &&
+    err.statusCode < 600
+      ? err.statusCode
+      : 500;
+
+  return res.status(statusCode).json({
     success: false,
     message: err?.message || "Internal server error",
   });

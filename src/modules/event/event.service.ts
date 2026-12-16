@@ -1,6 +1,19 @@
 import { pool } from "../../config/db";
 import type { IEvent } from "./event.interface";
 
+type EventUpdatePayload = Partial<
+  Pick<
+    IEvent,
+    | "title"
+    | "description"
+    | "category"
+    | "date"
+    | "location"
+    | "total_seats"
+    | "price"
+  >
+>;
+
 // create event
 const createEventService = async (payload: IEvent, userId: string) => {
   // console.log(payload);
@@ -75,38 +88,58 @@ const getEventByIdService = async (eventId: string) => {
 const updateEventByIdService = async (
   eventId: string,
   userId: string,
-  payload: any,
+  payload: EventUpdatePayload = {},
 ) => {
-  const { title, description, category, date, location, total_seats, price } =
-    payload;
-  const event = await pool.query(
+  const eventResult = await pool.query(
     `
         SELECT *
             FROM events
-        WHERE id = $1 AND organizer_id = $2;
+        WHERE id = $1;
         `,
-    [eventId, userId],
+    [eventId],
   );
-  // console.log(event.rows[0]);
-  if (!event.rows[0].id || !event.rows[0].id) {
-    throw new Error("Event id or author id is not match");
+  const event = eventResult.rows[0];
+  if (!event) {
+    throw Object.assign(new Error("Event not found"), { statusCode: 404 });
+  }
+  if (event.organizer_id !== userId) {
+    throw Object.assign(
+      new Error("You are not authorized to update this event"),
+      { statusCode: 403 },
+    );
+  }
+
+  const { title, description, category, date, location, total_seats, price } =
+    payload ?? {};
+  if (
+    [title, description, category, date, location, total_seats, price].every(
+      (value) => value === undefined || value === null,
+    )
+  ) {
+    throw Object.assign(new Error("At least one event field must be provided"), {
+      statusCode: 400,
+    });
   }
 
   const bookings = await pool.query(
     `
         SELECT SUM(tickets_booked) AS total_booked
         FROM bookings
-        WHERE event_id = $1;
+        WHERE event_id = $1 AND status = 'confirmed';
     `,
     [eventId],
   );
 
-  const totalBookedSeats = bookings.rows[0].total_booked || 0;
+  const totalBookedSeats = Number(bookings.rows[0].total_booked ?? 0);
+  const updatedTotalSeats = total_seats ?? event.total_seats;
 
-  if (total_seats < totalBookedSeats) {
-    throw new Error("Total seats cannot be less than booked seats");
+  if (updatedTotalSeats < totalBookedSeats) {
+    throw Object.assign(
+      new Error("Total seats cannot be less than booked seats"),
+      { statusCode: 400 },
+    );
   }
-  const available_seats = total_seats - totalBookedSeats;
+  const available_seats = updatedTotalSeats - totalBookedSeats;
 
   const result = await pool.query(
     `
@@ -142,23 +175,49 @@ RETURNING *;
 
 // delete event
 const deleteEventService = async (eventId: string, organizerId: string) => {
-  const event = await pool.query(
+  const eventResult = await pool.query(
     `
         SELECT *
             FROM events
-        WHERE id = $1 AND organizer_id = $2;
+        WHERE id = $1;
         `,
-    [eventId, organizerId],
+    [eventId],
   );
-  // console.log(event.rows[0]);
-  if (event.rowCount === 0) {
-    // console.log("Event not found or you are not the organizer");
-    throw new Error("Event not found or you are not the organizer");
+  const event = eventResult.rows[0];
+  if (!event) {
+    throw Object.assign(new Error("Event not found"), { statusCode: 404 });
   }
-  if (event.rows[0].available_seats !== event.rows[0].total_seats) {
-    // console.log("Cannot delete event with existing bookings");
-    throw new Error("Cannot delete event with existing bookings");
+  if (event.organizer_id !== organizerId) {
+    throw Object.assign(
+      new Error("You are not authorized to delete this event"),
+      { statusCode: 403 },
+    );
   }
+
+  const confirmedBookings = await pool.query(
+    `
+      SELECT 1
+      FROM bookings
+      WHERE event_id = $1 AND status = 'confirmed'
+      LIMIT 1;
+    `,
+    [eventId],
+  );
+  if (confirmedBookings.rows.length > 0) {
+    throw Object.assign(
+      new Error("Cannot delete an event with confirmed bookings"),
+      { statusCode: 400 },
+    );
+  }
+
+  await pool.query(
+    `
+      DELETE FROM bookings
+      WHERE event_id = $1 AND status = 'cancelled';
+    `,
+    [eventId],
+  );
+
   const result = await pool.query(
     `
         DELETE FROM events
@@ -167,7 +226,7 @@ const deleteEventService = async (eventId: string, organizerId: string) => {
     `,
     [eventId, organizerId],
   );
-  return result;
+  return result.rows[0] ?? null;
 };
 
 export const eventServices = {

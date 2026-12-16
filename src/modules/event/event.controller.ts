@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { eventServices } from "./event.service";
 
 // create event
@@ -75,7 +75,11 @@ const getEventByIdController = async (req: Request, res: Response) => {
 };
 
 // update event
-const updateEventController = async (req: Request, res: Response) => {
+const updateEventController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   try {
     const { id } = req.params;
     const userId = req.user?.id;
@@ -93,16 +97,16 @@ const updateEventController = async (req: Request, res: Response) => {
       });
     }
   } catch (error: any) {
-    res.status(400).json({
-      success: false,
-      message: "Failed to update",
-      error: error.massage,
-    });
+    next(error);
   }
 };
 
 // delete event
-const deleteEventController = async (req: Request, res: Response) => {
+const deleteEventController = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
   try {
     const { id } = req.params;
     const organizerId = req.user?.id;
@@ -110,19 +114,13 @@ const deleteEventController = async (req: Request, res: Response) => {
       id as string,
       organizerId as string,
     );
-    if (result) {
-      res.status(200).json({
-        success: true,
-        message: "Event delete successfully",
-        data: null,
-      });
-    }
-  } catch (error: any) {
-    res.status(400).json({
-      success: false,
-      message: "Failed to delete",
-      error: error?.message,
+    return res.status(200).json({
+      success: true,
+      message: "Event deleted successfully",
+      data: result,
     });
+  } catch (error: any) {
+    next(error);
   }
 };
 
