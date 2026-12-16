@@ -6,9 +6,9 @@ authentication and role-based access.
 
 ## Project links
 
-> Replace these placeholders with the actual public links before submitting.
+> Replace the deployment URL if you deploy this project elsewhere.
 
-- **Live deployment:** `YOUR_LIVE_DEPLOYMENT_URL`
+- **Live deployment:** [https://assignment2-event-hive.vercel.app](https://assignment2-event-hive.vercel.app)
 - **Interview video:** `https://drive.google.com/file/d/1ZnmZJ8Axr3tJHmMAz6NzqbZ6k3vyAGEs/view?usp=drive_link`
 
 ## Requirements
@@ -50,6 +50,19 @@ authentication and role-based access.
    npm run build
    npm start
    ```
+
+## Deploy to Vercel
+
+Configure `DATABASE_URL` and `JWT_SECRET` in the Vercel project's environment
+variables, then deploy from the repository root:
+
+```sh
+vercel --prod
+```
+
+Running `vercel` without `--prod` creates a preview deployment and does not
+replace the production URL. Vercel builds the tracked `api/index.ts` function;
+the ignored local `dist/` folder is not used for deployment.
 
 ## Environment variables
 
