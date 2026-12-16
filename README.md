@@ -41,7 +41,7 @@ authentication and role-based access.
    npm run dev
    ```
 
-   The server listens on `PORT` (3000 in `.env.example`). Database tables are
+   The server listens on `PORT` (8000 in `.env.example`). Database tables are
    initialized at startup.
 
 4. Build and run the production bundle:
@@ -54,15 +54,16 @@ authentication and role-based access.
 ## Deploy to Vercel
 
 Configure `DATABASE_URL` and `JWT_SECRET` in the Vercel project's environment
-variables, then deploy from the repository root:
+variables. Vercel deploys the bundled `dist/server.js` entry point. Since
+`dist/` is git-ignored, rebuild it locally before each CLI deployment:
 
 ```sh
-vercel --prod
+npm run build
+vercel --prod --project assignment2-event-hive
 ```
 
 Running `vercel` without `--prod` creates a preview deployment and does not
-replace the production URL. Vercel builds the tracked `api/index.ts` function;
-the ignored local `dist/` folder is not used for deployment.
+replace the production URL.
 
 ## Environment variables
 
